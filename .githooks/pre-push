@@ -1,0 +1,9 @@
+#!/bin/sh
+# Kirim status progres ke n8n (pengingat Telegram) setiap git push.
+# Tidak pernah memblokir push: kegagalan hanya menampilkan peringatan.
+ROOT="$(git rev-parse --show-toplevel)"
+if [ -f "$ROOT/scripts/.env" ]; then
+  python3 "$ROOT/scripts/report_status.py" --from-git-push --quiet \
+    || echo "[pengingat] Gagal kirim status ke n8n; push tetap dilanjutkan." >&2
+fi
+exit 0
