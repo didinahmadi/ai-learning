@@ -14,7 +14,7 @@ Status: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum
 | 3 | [Koneksi database dan health check](phase-1/3-koneksi-database-dan-health-check.md) | ✅ |
 | 4 | [Validasi dan ekstraksi PDF](phase-1/4-validasi-dan-ekstraksi-pdf.md) | ✅ |
 | 5 | [Modul embedding E5 lokal](phase-1/5-modul-embedding-e5.md) | ✅ |
-| 6 | [Chunking teks per halaman](phase-1/6-chunking-teks-per-halaman.md) | ⬜ |
+| 6 | [Chunking teks per halaman](phase-1/6-chunking-teks-per-halaman.md) | ✅ |
 | 7 | [Fungsi database buku dan chunk](phase-1/7-repository-buku-dan-chunk.md) | ⬜ |
 | 8 | [Alur ingestion](phase-1/8-orkestrasi-ingestion.md) | ⬜ |
 | 9 | [Upload ulang yang aman](phase-1/9-idempotensi-upload-ulang.md) | ⬜ |
