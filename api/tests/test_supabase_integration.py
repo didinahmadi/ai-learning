@@ -11,6 +11,15 @@ import pytest
 
 from app.config import Settings
 from app.db import check_database, get_connection
+from app.repositories.books import (
+    ChunkWithEmbedding,
+    create_book,
+    get_book,
+    get_book_by_sha256,
+    mark_failed,
+    mark_ready,
+    replace_chunks,
+)
 
 pytestmark = [
     pytest.mark.integration,
@@ -59,3 +68,45 @@ def test_constraints_and_vector_dimension(settings):
                     conn.execute(
                         "select %s::vector(384)", ("[" + ",".join(["0"] * 383) + "]",)
                     )
+
+
+def _make_chunks(n: int) -> list[ChunkWithEmbedding]:
+    vec = [0.0] * 383 + [1.0]
+    return [
+        ChunkWithEmbedding(chunk_index=i, page_number=1, content=f"chunk {i}", embedding=vec)
+        for i in range(n)
+    ]
+
+
+def test_repository_book_and_chunk_lifecycle(settings):
+    """create_book -> replace_chunks (twice, no duplication) -> mark_ready/mark_failed."""
+    with get_connection(settings) as conn:
+        with conn.transaction(force_rollback=True):
+            sha256 = "1" * 64
+            book = create_book(conn, title="t", filename="t.pdf", sha256=sha256)
+            assert book["status"] == "processing"
+            assert get_book_by_sha256(conn, sha256)["id"] == book["id"]
+            assert get_book(conn, book["id"])["id"] == book["id"]
+
+            chunks = _make_chunks(3)
+            replace_chunks(conn, book["id"], chunks)
+            count = conn.execute(
+                "select count(*) as n from book_chunks where book_id = %s", (book["id"],)
+            ).fetchone()["n"]
+            assert count == 3
+
+            # Re-running replace_chunks must not duplicate rows.
+            replace_chunks(conn, book["id"], chunks)
+            count = conn.execute(
+                "select count(*) as n from book_chunks where book_id = %s", (book["id"],)
+            ).fetchone()["n"]
+            assert count == 3
+
+            ready = mark_ready(conn, book["id"], page_count=1, chunk_count=3)
+            assert ready["status"] == "ready"
+            assert ready["page_count"] == 1
+            assert ready["chunk_count"] == 3
+
+            failed = mark_failed(conn, book["id"], safe_message="scanned PDF, no text")
+            assert failed["status"] == "failed"
+            assert failed["error_message"] == "scanned PDF, no text"
