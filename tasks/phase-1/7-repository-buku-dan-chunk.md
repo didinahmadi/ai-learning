@@ -1,6 +1,6 @@
 # 1-7 — Fungsi database untuk buku dan chunk
 
-**Status:** ⬜ Belum dikerjakan
+**Status:** ✅ Selesai
 **Bergantung pada:** 1-3
 **Ukuran review:** sedang (±120 baris SQL/Python + test integrasi)
 
@@ -20,9 +20,9 @@ Semua query SQL untuk `books` dan `book_chunks` berada di satu modul, dengan que
 Fungsi pencarian (task 1-11).
 
 ## Kriteria penerimaan
-- [ ] Semua query memakai parameter (`%s`), tidak ada string formatting SQL.
-- [ ] `replace_chunks` yang dijalankan dua kali tidak menggandakan chunk.
-- [ ] Test integrasi opt-in; data test dibersihkan atau di-rollback.
+- [x] Semua query memakai parameter (`%s`), tidak ada string formatting SQL.
+- [x] `replace_chunks` yang dijalankan dua kali tidak menggandakan chunk.
+- [x] Test integrasi opt-in; data test dibersihkan atau di-rollback.
 
 ## Cara review
 Baca setiap fungsi, cek bahwa semua query berparameter dan setiap query `book_chunks` memakai filter `book_id`.
