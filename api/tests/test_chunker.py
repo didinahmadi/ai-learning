@@ -2,7 +2,7 @@
 
 from app.services.chunker import chunk_pages
 from app.services.pdf_extractor import PageText
-import sys
+
 
 def count_words(text: str) -> int:
     """Fake, cheap stand-in for embedding.count_tokens: counts whitespace-split words."""
@@ -13,7 +13,6 @@ def test_short_page_becomes_one_chunk():
     pages = [PageText(page_number=1, text="Fotosintesis adalah proses tumbuhan membuat energi.")]
 
     chunks = chunk_pages(pages, max_tokens=50, overlap_tokens=5, count_tokens=count_words)
-    breakpoint()  # Debugging breakpoint
     assert len(chunks) == 1
     assert chunks[0].chunk_index == 0
     assert chunks[0].page_number == 1
