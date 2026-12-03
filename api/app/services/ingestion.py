@@ -3,11 +3,19 @@
 import hashlib
 import logging
 import re
+from datetime import datetime, timezone
 
 import psycopg
 
 from app.config import Settings
-from app.repositories.books import ChunkWithEmbedding, create_book, mark_failed, mark_ready, replace_chunks
+from app.repositories.books import (
+    ChunkWithEmbedding,
+    create_book,
+    get_book_by_sha256,
+    mark_failed,
+    mark_ready,
+    replace_chunks,
+)
 from app.services.chunker import DEFAULT_MAX_TOKENS, DEFAULT_OVERLAP_TOKENS, chunk_pages
 from app.services.embedding import count_tokens, embed_passages
 from app.services.pdf_extractor import extract_pdf
@@ -16,6 +24,14 @@ logger = logging.getLogger(__name__)
 
 MAX_TITLE_LENGTH = 200
 _UNSAFE_FILENAME_CHARS = re.compile(r"[\\/\x00-\x1f]")
+
+# A book stuck in `processing` longer than this (e.g. server died mid-request)
+# is treated as failed and reprocessed, rather than rejected forever.
+STALE_PROCESSING_MINUTES = 15
+
+
+class BookProcessingError(RuntimeError):
+    """Raised when an identical file is already being processed (not stale)."""
 
 
 def _title_from_filename(filename: str) -> str:
@@ -27,12 +43,52 @@ def _title_from_filename(filename: str) -> str:
     return name[:MAX_TITLE_LENGTH]
 
 
+def _is_stale(book: dict) -> bool:
+    age = datetime.now(timezone.utc) - book["updated_at"]
+    return age.total_seconds() > STALE_PROCESSING_MINUTES * 60
+
+
+def _get_or_create_book(conn: psycopg.Connection, title: str, sha256: str) -> tuple[dict, bool]:
+    """Return (book, already_indexed). Reuses an existing row by sha256 per the
+    idempotency rules: `ready` is returned as-is, `processing` is rejected
+    unless stale, `failed`/stale-`processing` is reprocessed in place.
+
+    Falls back to a lookup on UniqueViolation so a concurrent duplicate insert
+    (same sha256, racing request) resolves to the existing row instead of
+    crashing.
+    """
+    existing = get_book_by_sha256(conn, sha256)
+    if existing is not None:
+        if existing["status"] == "ready":
+            return existing, True
+        if existing["status"] == "processing" and not _is_stale(existing):
+            raise BookProcessingError("This file is already being processed.")
+        return existing, False
+
+    try:
+        with conn.transaction():
+            book = create_book(conn, title=title, filename=title, sha256=sha256)
+        return book, False
+    except psycopg.errors.UniqueViolation:
+        existing = get_book_by_sha256(conn, sha256)
+        if existing is None:
+            raise  # pragma: no cover - sha256 must exist right after the violation
+        if existing["status"] == "ready":
+            return existing, True
+        if existing["status"] == "processing" and not _is_stale(existing):
+            raise BookProcessingError("This file is already being processed.")
+        return existing, False
+
+
 def ingest_pdf(conn: psycopg.Connection, data: bytes, filename: str, settings: Settings) -> dict:
     """Run the full Phase 1 indexing pipeline for one PDF.
 
     Validation happens before any `books` row is created, so a rejected PDF
-    never creates a record. Once a row exists, it always ends up `ready` or
-    `failed` — never left in `processing`.
+    never creates a record. Re-uploading the same file (by SHA-256) is safe:
+    an already-`ready` book is returned unchanged, a `failed` or stale
+    `processing` book is reprocessed under the same book_id, and a genuinely
+    in-progress upload raises `BookProcessingError`. Once a row exists, it
+    always ends up `ready` or `failed` — never left in `processing`.
     """
     extracted = extract_pdf(
         data,
@@ -42,7 +98,9 @@ def ingest_pdf(conn: psycopg.Connection, data: bytes, filename: str, settings: S
 
     sha256 = hashlib.sha256(data).hexdigest()
     title = _title_from_filename(filename)
-    book = create_book(conn, title=title, filename=title, sha256=sha256)
+    book, already_indexed = _get_or_create_book(conn, title=title, sha256=sha256)
+    if already_indexed:
+        return book
 
     try:
         chunks = chunk_pages(

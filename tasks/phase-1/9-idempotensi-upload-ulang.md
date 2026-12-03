@@ -1,6 +1,6 @@
 # 1-9 — Upload ulang yang aman (idempotensi)
 
-**Status:** ⬜ Belum dikerjakan
+**Status:** ✅ Selesai
 **Bergantung pada:** 1-8
 **Ukuran review:** kecil
 
@@ -18,9 +18,9 @@ Mengunggah file yang sama dua kali, atau mencoba lagi setelah gagal, tidak boleh
 Penguncian untuk banyak pengguna bersamaan (POC hanya satu pengguna). Constraint `unique (sha256)` tetap menjadi pengaman terakhir.
 
 ## Kriteria penerimaan
-- [ ] Upload yang sama dua kali → 1 record buku, jumlah chunk tidak berubah.
-- [ ] Gagal lalu coba lagi → chunk tidak ganda, status menjadi `ready`.
-- [ ] Insert dengan SHA yang sama secara bersamaan ditangani (UniqueViolation → kembalikan buku yang sudah ada).
+- [x] Upload yang sama dua kali → 1 record buku, jumlah chunk tidak berubah.
+- [x] Gagal lalu coba lagi → chunk tidak ganda, status menjadi `ready`.
+- [x] Insert dengan SHA yang sama secara bersamaan ditangani (UniqueViolation → kembalikan buku yang sudah ada).
 
 ## Keputusan yang perlu disetujui reviewer
 Buku yang tertinggal di status `processing` (misalnya server mati di tengah proses) akan terus ditolak. Untuk POC: tambahkan pengecekan sederhana: jika `updated_at` > 15 menit lalu, anggap gagal dan proses ulang.
