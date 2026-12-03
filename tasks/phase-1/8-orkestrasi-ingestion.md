@@ -1,6 +1,6 @@
 # 1-8 — Alur ingestion (PDF → chunk → embedding → database)
 
-**Status:** ⬜ Belum dikerjakan
+**Status:** ✅ Selesai
 **Bergantung pada:** 1-4, 1-5, 1-6, 1-7
 **Ukuran review:** sedang
 
@@ -20,9 +20,9 @@ Satu fungsi yang menjalankan seluruh alur indexing secara berurutan dan mengatur
 Penanganan duplikat (task 1-9), endpoint HTTP (task 1-10), antrean/background job.
 
 ## Kriteria penerimaan
-- [ ] Test dengan embedding palsu + database palsu/opt-in: status akhir `ready`, `chunk_count` sesuai.
-- [ ] Error saat embedding → status `failed`, `error_message` tidak berisi stack trace/rahasia.
-- [ ] Log tidak berisi isi buku.
+- [x] Test dengan embedding palsu + database palsu/opt-in: status akhir `ready`, `chunk_count` sesuai.
+- [x] Error saat embedding → status `failed`, `error_message` tidak berisi stack trace/rahasia.
+- [x] Log tidak berisi isi buku.
 
 ## Cara review
 Ikuti alurnya dari atas ke bawah; pastikan tidak ada jalur di mana buku bisa berstatus `ready` tanpa chunk.

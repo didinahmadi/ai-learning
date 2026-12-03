@@ -16,7 +16,7 @@ Status: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum
 | 5 | [Modul embedding E5 lokal](phase-1/5-modul-embedding-e5.md) | ✅ |
 | 6 | [Chunking teks per halaman](phase-1/6-chunking-teks-per-halaman.md) | ✅ |
 | 7 | [Fungsi database buku dan chunk](phase-1/7-repository-buku-dan-chunk.md) | ✅ |
-| 8 | [Alur ingestion](phase-1/8-orkestrasi-ingestion.md) | ⬜ |
+| 8 | [Alur ingestion](phase-1/8-orkestrasi-ingestion.md) | ✅ |
 | 9 | [Upload ulang yang aman](phase-1/9-idempotensi-upload-ulang.md) | ⬜ |
 | 10 | [Endpoint upload buku](phase-1/10-endpoint-upload-buku.md) | ⬜ |
 | 11 | [Endpoint detail buku](phase-1/11-endpoint-detail-buku.md) | ⬜ |
