@@ -1,0 +1,198 @@
+"""Route-level tests for POST /books/upload: error mapping and response shape.
+
+ingest_pdf itself is covered by test_ingestion.py; here it's monkeypatched so
+these tests never touch the real database or embedding model.
+"""
+
+from contextlib import contextmanager
+
+import pytest
+
+from app.db import DatabaseNotConfiguredError, DatabaseUnavailableError
+from app.services.ingestion import BookProcessingError
+from app.services.pdf_extractor import PdfValidationError
+from tests.pdf_factory import make_pdf
+
+class FakeConn:
+    """Stands in for psycopg.Connection where ingest_pdf uses conn.transaction()."""
+
+    @contextmanager
+    def transaction(self):
+        yield
+
+
+READY_BOOK = {
+    "id": "cc0f70b5-49fb-4871-915e-9bfbfd674028",
+    "title": "biologi.pdf",
+    "status": "ready",
+    "page_count": 1,
+    "chunk_count": 3,
+    "error_message": None,
+}
+
+
+@contextmanager
+def _fake_get_connection(settings):
+    yield FakeConn()
+
+
+def _patch_connection(monkeypatch):
+    monkeypatch.setattr("app.routes.books.get_connection", _fake_get_connection)
+
+
+def _upload(client, *, filename="book.pdf", content=b"%PDF-1.4 fake", content_type="application/pdf"):
+    return client.post("/books/upload", files={"file": (filename, content, content_type)})
+
+
+def test_upload_success_returns_201_with_book(client, monkeypatch):
+    _patch_connection(monkeypatch)
+    monkeypatch.setattr("app.routes.books.ingest_pdf", lambda conn, data, filename, settings: (READY_BOOK, False))
+
+    response = _upload(client)
+
+    assert response.status_code == 201
+    assert response.json() == READY_BOOK
+
+
+def test_upload_duplicate_returns_200(client, monkeypatch):
+    _patch_connection(monkeypatch)
+    monkeypatch.setattr("app.routes.books.ingest_pdf", lambda conn, data, filename, settings: (READY_BOOK, True))
+
+    response = _upload(client)
+
+    assert response.status_code == 200
+    assert response.json() == READY_BOOK
+
+
+@pytest.mark.parametrize(
+    ("code", "expected_status"),
+    [
+        ("file_too_large", 413),
+        ("not_pdf", 415),
+        ("empty_file", 422),
+        ("invalid_pdf", 422),
+        ("encrypted_pdf", 422),
+        ("no_pages", 422),
+        ("too_many_pages", 422),
+        ("no_extractable_text", 422),
+        ("page_extraction_failed", 422),
+    ],
+)
+def test_upload_validation_errors_map_to_expected_status(client, monkeypatch, code, expected_status):
+    _patch_connection(monkeypatch)
+
+    def raise_validation_error(conn, data, filename, settings):
+        raise PdfValidationError(code, "rejected")
+
+    monkeypatch.setattr("app.routes.books.ingest_pdf", raise_validation_error)
+
+    response = _upload(client)
+
+    assert response.status_code == expected_status
+    assert response.json()["detail"]["code"] == code
+
+
+def test_upload_already_processing_returns_409(client, monkeypatch):
+    _patch_connection(monkeypatch)
+
+    def raise_processing_error(conn, data, filename, settings):
+        raise BookProcessingError("This file is already being processed.")
+
+    monkeypatch.setattr("app.routes.books.ingest_pdf", raise_processing_error)
+
+    response = _upload(client)
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "already_processing"
+
+
+def test_upload_database_not_configured_returns_503(client, monkeypatch):
+    @contextmanager
+    def raise_not_configured(settings):
+        raise DatabaseNotConfiguredError("DATABASE_URL is not set")
+        yield  # pragma: no cover - unreachable, keeps this a generator function
+
+    monkeypatch.setattr("app.routes.books.get_connection", raise_not_configured)
+
+    response = _upload(client)
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "database_unavailable"
+
+
+def test_upload_database_unavailable_returns_503(client, monkeypatch):
+    @contextmanager
+    def raise_unavailable(settings):
+        raise DatabaseUnavailableError("Could not connect to the database")
+        yield  # pragma: no cover - unreachable, keeps this a generator function
+
+    monkeypatch.setattr("app.routes.books.get_connection", raise_unavailable)
+
+    response = _upload(client)
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "database_unavailable"
+
+
+def test_upload_oversized_file_rejected_without_buffering_whole_body(client, settings, monkeypatch):
+    """A file larger than the limit is rejected mid-stream, before ingest_pdf runs."""
+    _patch_connection(monkeypatch)
+
+    def fail_if_called(conn, data, filename, settings):
+        raise AssertionError("ingest_pdf should not run for an oversized upload")
+
+    monkeypatch.setattr("app.routes.books.ingest_pdf", fail_if_called)
+
+    oversized = b"%" * (settings.max_upload_mb * 1024 * 1024 + 1)
+    response = _upload(client, content=oversized)
+
+    assert response.status_code == 413
+    assert response.json()["detail"]["code"] == "file_too_large"
+
+
+def test_upload_real_pdf_end_to_end_with_fake_embedding(client, monkeypatch):
+    """Exercises the route against a real PDF through the real ingest_pdf,
+    with only the database and embedding model faked out."""
+    _patch_connection(monkeypatch)
+    monkeypatch.setattr(
+        "app.services.ingestion.embed_passages",
+        lambda texts: [[0.0] * 383 + [1.0] for _ in texts],
+    )
+    monkeypatch.setattr("app.services.ingestion.count_tokens", lambda text: len(text.split()))
+
+    created: dict = {}
+
+    def fake_create_book(conn, *, title, filename, sha256):
+        created.update(
+            id="cc0f70b5-49fb-4871-915e-9bfbfd674028",
+            title=title,
+            filename=filename,
+            sha256=sha256,
+            status="processing",
+            page_count=None,
+            chunk_count=0,
+            error_message=None,
+        )
+        import datetime
+
+        created["updated_at"] = datetime.datetime.now(datetime.timezone.utc)
+        return dict(created)
+
+    monkeypatch.setattr("app.services.ingestion.get_book_by_sha256", lambda conn, sha256: None)
+    monkeypatch.setattr("app.services.ingestion.create_book", fake_create_book)
+    monkeypatch.setattr("app.services.ingestion.replace_chunks", lambda conn, book_id, chunks: None)
+
+    def fake_mark_ready(conn, book_id, page_count, chunk_count):
+        created.update(status="ready", page_count=page_count, chunk_count=chunk_count, error_message=None)
+        return dict(created)
+
+    monkeypatch.setattr("app.services.ingestion.mark_ready", fake_mark_ready)
+
+    pdf_bytes = make_pdf(["Fotosintesis adalah proses tumbuhan membuat energi dari cahaya matahari."])
+    response = _upload(client, filename="biologi.pdf", content=pdf_bytes)
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["status"] == "ready"
+    assert body["chunk_count"] > 0
+    assert body["page_count"] == 1

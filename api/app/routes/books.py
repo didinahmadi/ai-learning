@@ -1,0 +1,90 @@
+"""POST /books/upload — synchronous PDF ingestion for Phase 1 (local-only POC)."""
+
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
+from pydantic import BaseModel
+
+from app.config import Settings, get_settings
+from app.db import DatabaseNotConfiguredError, DatabaseUnavailableError, get_connection
+from app.services.ingestion import BookProcessingError, ingest_pdf
+from app.services.pdf_extractor import PdfValidationError
+
+router = APIRouter(prefix="/books", tags=["books"])
+
+# Read the upload in fixed-size pieces so an oversized file is rejected
+# without ever buffering the whole thing in memory.
+_READ_CHUNK_BYTES = 1024 * 1024
+
+_STATUS_BY_ERROR_CODE: dict[str, int] = {
+    "file_too_large": 413,
+    "not_pdf": 415,
+}
+_DEFAULT_VALIDATION_STATUS = 422
+
+
+class BookResponse(BaseModel):
+    id: UUID
+    title: str
+    status: Literal["processing", "ready", "failed"]
+    page_count: int | None
+    chunk_count: int
+    error_message: str | None
+
+
+def _error_detail(code: str, message: str) -> dict:
+    return {"code": code, "message": message}
+
+
+async def _read_upload_within_limit(file: UploadFile, max_bytes: int) -> bytes:
+    """Read `file` in chunks, raising before buffering past `max_bytes`."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(_READ_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                413,
+                detail=_error_detail(
+                    "file_too_large", f"File exceeds the {max_bytes // (1024 * 1024)} MB upload limit."
+                ),
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@router.post(
+    "/upload",
+    response_model=BookResponse,
+    responses={
+        201: {"description": "PDF indexed"},
+        200: {"description": "Identical file already indexed"},
+        409: {"description": "An identical file is already being processed"},
+        413: {"description": "File too large"},
+        415: {"description": "Not a PDF"},
+        422: {"description": "PDF rejected (encrypted, scanned, damaged, ...)"},
+        503: {"description": "Database unavailable"},
+    },
+)
+async def upload_book(
+    file: UploadFile, response: Response, settings: Settings = Depends(get_settings)
+) -> BookResponse:
+    data = await _read_upload_within_limit(file, settings.max_upload_mb * 1024 * 1024)
+
+    try:
+        with get_connection(settings) as conn:
+            book, is_duplicate = ingest_pdf(conn, data, file.filename or "untitled.pdf", settings)
+    except PdfValidationError as exc:
+        status_code = _STATUS_BY_ERROR_CODE.get(exc.code, _DEFAULT_VALIDATION_STATUS)
+        raise HTTPException(status_code, detail=_error_detail(exc.code, exc.message)) from exc
+    except BookProcessingError as exc:
+        raise HTTPException(409, detail=_error_detail("already_processing", str(exc))) from exc
+    except (DatabaseNotConfiguredError, DatabaseUnavailableError) as exc:
+        raise HTTPException(503, detail=_error_detail("database_unavailable", str(exc))) from exc
+
+    response.status_code = 200 if is_duplicate else 201
+    return BookResponse(**book)

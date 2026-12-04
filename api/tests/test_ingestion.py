@@ -109,13 +109,14 @@ def settings() -> Settings:
 def test_ingest_pdf_reaches_ready_with_correct_chunk_count(fake_books, fake_embed, settings):
     pdf_bytes = make_pdf(["Fotosintesis adalah proses tumbuhan membuat energi dari cahaya matahari."])
 
-    book = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "biologi.pdf", settings)
+    book, is_duplicate = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "biologi.pdf", settings)
 
     assert book["status"] == "ready"
     assert book["error_message"] is None
     assert book["chunk_count"] == len(fake_books.chunks[book["id"]])
     assert book["chunk_count"] > 0
     assert book["page_count"] == 1
+    assert is_duplicate is False
 
 
 def test_rejected_pdf_creates_no_book_record(fake_books, fake_embed, settings):
@@ -135,7 +136,7 @@ def test_embedding_failure_marks_book_failed_with_safe_message(fake_books, setti
     pdf_bytes = make_pdf(["Fotosintesis adalah proses tumbuhan membuat energi dari cahaya matahari."])
 
     with caplog.at_level(logging.ERROR):
-        book = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "biologi.pdf", settings)
+        book, _ = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "biologi.pdf", settings)
 
     assert book["status"] == "failed"
     assert book["error_message"] == "Indexing failed. Please try again."
@@ -146,7 +147,7 @@ def test_embedding_failure_marks_book_failed_with_safe_message(fake_books, setti
 def test_title_is_derived_from_filename_and_sanitized(fake_books, fake_embed, settings):
     pdf_bytes = make_pdf(["Fotosintesis adalah proses tumbuhan membuat energi dari cahaya matahari."])
 
-    book = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "../../etc/evil name.pdf", settings)
+    book, _ = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "../../etc/evil name.pdf", settings)
 
     assert "/" not in book["title"]
     assert book["title"] == "evil name.pdf"
@@ -155,9 +156,11 @@ def test_title_is_derived_from_filename_and_sanitized(fake_books, fake_embed, se
 def test_duplicate_upload_of_ready_book_is_returned_unchanged(fake_books, fake_embed, settings):
     pdf_bytes = make_pdf(["Fotosintesis adalah proses tumbuhan membuat energi dari cahaya matahari."])
 
-    first = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "biologi.pdf", settings)
-    second = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "biologi.pdf", settings)
+    first, first_duplicate = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "biologi.pdf", settings)
+    second, second_duplicate = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "biologi.pdf", settings)
 
+    assert first_duplicate is False
+    assert second_duplicate is True
     assert second["id"] == first["id"]
     assert second["chunk_count"] == first["chunk_count"]
     assert len(fake_books.books) == 1
@@ -174,15 +177,16 @@ def test_retry_after_failure_reprocesses_same_book_without_duplicating_chunks(
 
     monkeypatch.setattr(ingestion, "embed_passages", boom)
     monkeypatch.setattr(ingestion, "count_tokens", lambda text: len(text.split()))
-    failed = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "biologi.pdf", settings)
+    failed, _ = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "biologi.pdf", settings)
     assert failed["status"] == "failed"
 
     def fake_embed_passages(texts):
         return [[0.0] * 383 + [1.0] for _ in texts]
 
     monkeypatch.setattr(ingestion, "embed_passages", fake_embed_passages)
-    retried = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "biologi.pdf", settings)
+    retried, retried_duplicate = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "biologi.pdf", settings)
 
+    assert retried_duplicate is False
     assert retried["id"] == failed["id"]
     assert retried["status"] == "ready"
     assert len(fake_books.books) == 1
@@ -223,10 +227,11 @@ def test_stale_processing_upload_is_reprocessed(fake_books, fake_embed, settings
         "updated_at": datetime.now(timezone.utc) - timedelta(minutes=20),
     }
 
-    book = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "biologi.pdf", settings)
+    book, is_duplicate = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "biologi.pdf", settings)
 
     assert book["id"] == "1"
     assert book["status"] == "ready"
+    assert is_duplicate is False
 
 
 def test_concurrent_insert_race_resolves_to_existing_book(fake_books, fake_embed, settings, monkeypatch):
@@ -260,8 +265,9 @@ def test_concurrent_insert_race_resolves_to_existing_book(fake_books, fake_embed
     monkeypatch.setattr(ingestion, "get_book_by_sha256", racy_lookup)
     fake_books.raise_unique_violation_once = True
 
-    book = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "biologi.pdf", settings)
+    book, is_duplicate = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "biologi.pdf", settings)
 
     assert book["id"] == "1"
     assert book["status"] == "ready"
     assert book["chunk_count"] == 2
+    assert is_duplicate is True

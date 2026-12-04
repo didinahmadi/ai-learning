@@ -10,6 +10,7 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "pypdf>=5",
     "sentence-transformers>=6.3.0",
+    "python-multipart>=0.0.9",
 ]
 
 [dependency-groups]

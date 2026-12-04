@@ -80,15 +80,21 @@ def _get_or_create_book(conn: psycopg.Connection, title: str, sha256: str) -> tu
         return existing, False
 
 
-def ingest_pdf(conn: psycopg.Connection, data: bytes, filename: str, settings: Settings) -> dict:
+def ingest_pdf(
+    conn: psycopg.Connection, data: bytes, filename: str, settings: Settings
+) -> tuple[dict, bool]:
     """Run the full Phase 1 indexing pipeline for one PDF.
+
+    Returns (book, is_duplicate). `is_duplicate` is True when an already-
+    `ready` book with the same SHA-256 was returned unchanged instead of
+    being reprocessed.
 
     Validation happens before any `books` row is created, so a rejected PDF
     never creates a record. Re-uploading the same file (by SHA-256) is safe:
-    an already-`ready` book is returned unchanged, a `failed` or stale
-    `processing` book is reprocessed under the same book_id, and a genuinely
-    in-progress upload raises `BookProcessingError`. Once a row exists, it
-    always ends up `ready` or `failed` — never left in `processing`.
+    a `failed` or stale `processing` book is reprocessed under the same
+    book_id, and a genuinely in-progress upload raises `BookProcessingError`.
+    Once a row exists, it always ends up `ready` or `failed` — never left in
+    `processing`.
     """
     extracted = extract_pdf(
         data,
@@ -100,7 +106,7 @@ def ingest_pdf(conn: psycopg.Connection, data: bytes, filename: str, settings: S
     title = _title_from_filename(filename)
     book, already_indexed = _get_or_create_book(conn, title=title, sha256=sha256)
     if already_indexed:
-        return book
+        return book, True
 
     try:
         chunks = chunk_pages(
@@ -122,6 +128,6 @@ def ingest_pdf(conn: psycopg.Connection, data: bytes, filename: str, settings: S
         replace_chunks(conn, book["id"], chunks_with_embeddings)
     except Exception as exc:
         logger.error("Ingestion failed for book %s: %s", book["id"], type(exc).__name__)
-        return mark_failed(conn, book["id"], safe_message="Indexing failed. Please try again.")
+        return mark_failed(conn, book["id"], safe_message="Indexing failed. Please try again."), False
 
-    return mark_ready(conn, book["id"], page_count=extracted.page_count, chunk_count=len(chunks))
+    return mark_ready(conn, book["id"], page_count=extracted.page_count, chunk_count=len(chunks)), False

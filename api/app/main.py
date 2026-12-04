@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.config import Settings, get_settings
-from app.routes import health
+from app.routes import books, health
 
 
 def _is_loopback(host: str | None) -> bool:
@@ -40,6 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return await call_next(request)
 
     app.include_router(health.router)
+    app.include_router(books.router)
     return app
 
 

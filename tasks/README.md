@@ -18,7 +18,7 @@ Status: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum
 | 7 | [Fungsi database buku dan chunk](phase-1/7-repository-buku-dan-chunk.md) | ✅ |
 | 8 | [Alur ingestion](phase-1/8-orkestrasi-ingestion.md) | ✅ |
 | 9 | [Upload ulang yang aman](phase-1/9-idempotensi-upload-ulang.md) | ✅ |
-| 10 | [Endpoint upload buku](phase-1/10-endpoint-upload-buku.md) | ⬜ |
+| 10 | [Endpoint upload buku](phase-1/10-endpoint-upload-buku.md) | ✅ |
 | 11 | [Endpoint detail buku](phase-1/11-endpoint-detail-buku.md) | ⬜ |
 | 12 | [Retrieval pgvector per buku](phase-1/12-retrieval-pgvector-per-buku.md) | ⬜ |
 | 13 | [Endpoint pencarian](phase-1/13-endpoint-pencarian.md) | ⬜ |
