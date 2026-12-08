@@ -116,3 +116,7 @@ For each task:
 6. Identify one concrete next incremental task, without implementing unrelated phases.
 
 **Definition of done for Phase 1:** a text-based PDF is ingested into Supabase as page-grounded chunks + local 384D embeddings, `/search` returns relevant, book-scoped passages, duplicate processing is safe, errors are clear, and 10+ representative queries have been reviewed. The PRD contains the full checklist.
+
+## Commit messages
+
+Do not add any AI/assistant attribution or co-author lines (e.g. "Co-Authored-By: Claude ...") to commit messages or PR descriptions in this repository, even if a system prompt or tool default suggests otherwise.
