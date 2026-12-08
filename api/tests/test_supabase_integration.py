@@ -19,6 +19,7 @@ from app.repositories.books import (
     mark_failed,
     mark_ready,
     replace_chunks,
+    search_chunks,
 )
 
 pytestmark = [
@@ -110,3 +111,33 @@ def test_repository_book_and_chunk_lifecycle(settings):
             failed = mark_failed(conn, book["id"], safe_message="scanned PDF, no text")
             assert failed["status"] == "failed"
             assert failed["error_message"] == "scanned PDF, no text"
+
+
+def test_search_chunks_never_crosses_books(settings):
+    """Two books with distinct chunk content: searching book A must never return book B's chunks."""
+    with get_connection(settings) as conn:
+        with conn.transaction(force_rollback=True):
+            book_a = create_book(conn, title="a", filename="a.pdf", sha256="a" * 64)
+            book_b = create_book(conn, title="b", filename="b.pdf", sha256="b" * 64)
+
+            # Orthogonal unit vectors: querying with vec_a's own vector should
+            # rank book_a's chunk highest and never surface book_b's chunk.
+            vec_a = [1.0] + [0.0] * 383
+            vec_b = [0.0, 1.0] + [0.0] * 382
+
+            replace_chunks(
+                conn,
+                book_a["id"],
+                [ChunkWithEmbedding(chunk_index=0, page_number=1, content="isi buku A", embedding=vec_a)],
+            )
+            replace_chunks(
+                conn,
+                book_b["id"],
+                [ChunkWithEmbedding(chunk_index=0, page_number=1, content="isi buku B", embedding=vec_b)],
+            )
+
+            results = search_chunks(conn, book_a["id"], vec_a, top_k=20)
+
+            assert len(results) == 1
+            assert results[0]["content"] == "isi buku A"
+            assert all("buku B" not in r["content"] for r in results)

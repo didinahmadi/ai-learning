@@ -1,6 +1,6 @@
 # 1-13 — Endpoint `POST /books/{book_id}/search`
 
-**Status:** ⬜ Belum dikerjakan
+**Status:** ✅ Selesai
 **Bergantung pada:** 1-11, 1-12
 **Ukuran review:** kecil
 
@@ -13,6 +13,6 @@ Pencarian semantik lewat Swagger dengan kueri berbahasa Indonesia.
 - Respons: `book_id`, `query`, `results[]` berisi `chunk_id`, `chunk_index`, `page_number`, `content`, `distance`, `similarity`.
 
 ## Kriteria penerimaan
-- [ ] Test validasi: kueri kosong, `top_k` 0/21 → 422.
-- [ ] Buku `processing`/`failed` → 409.
-- [ ] Setiap hasil menyertakan `chunk_id` dan `page_number` yang berasal dari database (tidak dikarang).
+- [x] Test validasi: kueri kosong, `top_k` 0/21 → 422.
+- [x] Buku `processing`/`failed` → 409.
+- [x] Setiap hasil menyertakan `chunk_id` dan `page_number` yang berasal dari database (tidak dikarang).

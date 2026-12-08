@@ -5,13 +5,16 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from app.config import Settings, get_settings
 from app.db import DatabaseNotConfiguredError, DatabaseUnavailableError, get_connection
 from app.repositories.books import get_book
 from app.services.ingestion import BookProcessingError, ingest_pdf
 from app.services.pdf_extractor import PdfValidationError
+from app.services.retriever import BookNotReadyError, search_book
+
+MAX_TOP_K = 20
 
 router = APIRouter(prefix="/books", tags=["books"])
 
@@ -45,6 +48,34 @@ class BookDetailResponse(BaseModel):
     error_message: str | None
     created_at: datetime
     updated_at: datetime
+
+
+class SearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=500)
+    top_k: int = Field(default=5, ge=1, le=MAX_TOP_K)
+
+    @field_validator("query")
+    @classmethod
+    def _query_not_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("query must not be blank")
+        return stripped
+
+
+class SearchResultItem(BaseModel):
+    chunk_id: UUID
+    chunk_index: int
+    page_number: int
+    content: str
+    distance: float
+    similarity: float
+
+
+class SearchResponse(BaseModel):
+    book_id: UUID
+    query: str
+    results: list[SearchResultItem]
 
 
 def _error_detail(code: str, message: str) -> dict:
@@ -120,3 +151,35 @@ def get_book_detail(book_id: UUID, settings: Settings = Depends(get_settings)) -
         raise HTTPException(404, detail=_error_detail("book_not_found", "No book with this id."))
 
     return BookDetailResponse(**book)
+
+
+@router.post(
+    "/{book_id}/search",
+    response_model=SearchResponse,
+    responses={
+        404: {"description": "Book not found"},
+        409: {"description": "Book is not ready for search"},
+        503: {"description": "Database unavailable"},
+    },
+)
+def search_book_chunks(
+    book_id: UUID, body: SearchRequest, settings: Settings = Depends(get_settings)
+) -> SearchResponse:
+    try:
+        with get_connection(settings) as conn:
+            book = get_book(conn, str(book_id))
+            if book is None:
+                raise HTTPException(404, detail=_error_detail("book_not_found", "No book with this id."))
+
+            try:
+                results = search_book(conn, book, body.query, body.top_k)
+            except BookNotReadyError as exc:
+                raise HTTPException(409, detail=_error_detail("book_not_ready", str(exc))) from exc
+    except (DatabaseNotConfiguredError, DatabaseUnavailableError) as exc:
+        raise HTTPException(503, detail=_error_detail("database_unavailable", str(exc))) from exc
+
+    return SearchResponse(
+        book_id=book_id,
+        query=body.query,
+        results=[SearchResultItem(**result.__dict__) for result in results],
+    )

@@ -70,6 +70,41 @@ def replace_chunks(
             )
 
 
+def search_chunks(
+    conn: psycopg.Connection, book_id: str, query_embedding: list[float], top_k: int
+) -> list[dict]:
+    """Return the `top_k` chunks of `book_id` closest to `query_embedding`.
+
+    `distance` is pgvector's cosine distance (`<=>`): 0 = identical, 2 =
+    opposite. `similarity = 1 - distance` is provided alongside it so a
+    higher value always means more relevant. Both are search diagnostics,
+    not evidence of answer correctness. Scoped to `book_id` so results
+    never cross books.
+    """
+    return conn.execute(
+        """
+        select
+            id as chunk_id,
+            chunk_index,
+            page_number,
+            content,
+            embedding <=> %s::vector as distance,
+            1 - (embedding <=> %s::vector) as similarity
+        from book_chunks
+        where book_id = %s
+        order by embedding <=> %s::vector
+        limit %s
+        """,
+        (
+            _vector_literal(query_embedding),
+            _vector_literal(query_embedding),
+            book_id,
+            _vector_literal(query_embedding),
+            top_k,
+        ),
+    ).fetchall()
+
+
 def mark_ready(conn: psycopg.Connection, book_id: str, page_count: int, chunk_count: int) -> dict:
     return conn.execute(
         """

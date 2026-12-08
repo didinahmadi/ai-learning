@@ -1,6 +1,6 @@
 # 1-12 — Retrieval pgvector yang dibatasi per buku
 
-**Status:** ⬜ Belum dikerjakan
+**Status:** ✅ Selesai
 **Bergantung pada:** 1-5, 1-7
 **Ukuran review:** kecil (1 query SQL + test)
 
@@ -24,6 +24,6 @@ limit %s;
 - Skor hanya diagnostik pencarian, **bukan** bukti jawaban benar.
 
 ## Kriteria penerimaan
-- [ ] Test integrasi: dua buku dengan isi berbeda, kueri ke buku A **tidak pernah** mengembalikan chunk buku B.
-- [ ] Urutan hasil dari yang paling mirip.
-- [ ] `top_k` dibatasi (maks. 20).
+- [x] Test integrasi: dua buku dengan isi berbeda, kueri ke buku A **tidak pernah** mengembalikan chunk buku B. (opt-in, `RUN_SUPABASE_TESTS=1`, lihat `tests/test_supabase_integration.py::test_search_chunks_never_crosses_books`)
+- [x] Urutan hasil dari yang paling mirip.
+- [x] `top_k` dibatasi (maks. 20).

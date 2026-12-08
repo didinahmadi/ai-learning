@@ -12,6 +12,7 @@ import pytest
 from app.db import DatabaseNotConfiguredError, DatabaseUnavailableError
 from app.services.ingestion import BookProcessingError
 from app.services.pdf_extractor import PdfValidationError
+from app.services.retriever import BookNotReadyError, SearchResult
 from tests.pdf_factory import make_pdf
 
 class FakeConn:
@@ -259,6 +260,106 @@ def test_get_book_detail_database_unavailable_returns_503(client, monkeypatch):
 
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "database_unavailable"
+
+
+def _search(client, book_id, query="apa itu fotosintesis", top_k=5):
+    return client.post(f"/books/{book_id}/search", json={"query": query, "top_k": top_k})
+
+
+def test_search_success_returns_ranked_results(client, monkeypatch):
+    _patch_connection(monkeypatch)
+    monkeypatch.setattr("app.routes.books.get_book", lambda conn, book_id: dict(DETAIL_BOOK))
+    monkeypatch.setattr(
+        "app.routes.books.search_book",
+        lambda conn, book, query, top_k: [
+            SearchResult(
+                chunk_id="11111111-1111-1111-1111-111111111111",
+                chunk_index=0,
+                page_number=1,
+                content="Fotosintesis...",
+                distance=0.1,
+                similarity=0.9,
+            ),
+            SearchResult(
+                chunk_id="22222222-2222-2222-2222-222222222222",
+                chunk_index=1,
+                page_number=2,
+                content="Klorofil...",
+                distance=0.3,
+                similarity=0.7,
+            ),
+        ],
+    )
+
+    response = _search(client, DETAIL_BOOK["id"])
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["book_id"] == DETAIL_BOOK["id"]
+    assert len(body["results"]) == 2
+    assert body["results"][0]["similarity"] == 0.9
+    assert body["results"][0]["page_number"] == 1
+
+
+def test_search_book_not_found_returns_404(client, monkeypatch):
+    _patch_connection(monkeypatch)
+    monkeypatch.setattr("app.routes.books.get_book", lambda conn, book_id: None)
+
+    response = _search(client, DETAIL_BOOK["id"])
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "book_not_found"
+
+
+def test_search_book_not_ready_returns_409(client, monkeypatch):
+    _patch_connection(monkeypatch)
+    monkeypatch.setattr("app.routes.books.get_book", lambda conn, book_id: dict(DETAIL_BOOK, status="processing"))
+
+    def raise_not_ready(conn, book, query, top_k):
+        raise BookNotReadyError("Book is 'processing', not 'ready'.")
+
+    monkeypatch.setattr("app.routes.books.search_book", raise_not_ready)
+
+    response = _search(client, DETAIL_BOOK["id"])
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "book_not_ready"
+
+
+def test_search_database_unavailable_returns_503(client, monkeypatch):
+    @contextmanager
+    def raise_unavailable(settings):
+        raise DatabaseUnavailableError("Could not connect to the database")
+        yield  # pragma: no cover - unreachable, keeps this a generator function
+
+    monkeypatch.setattr("app.routes.books.get_connection", raise_unavailable)
+
+    response = _search(client, DETAIL_BOOK["id"])
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "database_unavailable"
+
+
+@pytest.mark.parametrize(
+    "bad_body",
+    [
+        {"query": ""},
+        {"query": "   "},
+        {"query": "ok", "top_k": 0},
+        {"query": "ok", "top_k": 21},
+        {"query": "x" * 501},
+    ],
+)
+def test_search_invalid_request_returns_422(client, monkeypatch, bad_body):
+    _patch_connection(monkeypatch)
+    monkeypatch.setattr(
+        "app.routes.books.get_book",
+        lambda conn, book_id: (_ for _ in ()).throw(AssertionError("should not be called")),
+    )
+
+    response = client.post(f"/books/{DETAIL_BOOK['id']}/search", json=bad_body)
+
+    assert response.status_code == 422
 
 
 def test_get_book_detail_error_message_is_safe(client, monkeypatch):

@@ -1,6 +1,6 @@
 # 1-11 — Endpoint `GET /books/{book_id}`
 
-**Status:** ⬜ Belum dikerjakan
+**Status:** ✅ Selesai
 **Bergantung pada:** 1-7
 **Ukuran review:** sangat kecil
 
@@ -16,5 +16,5 @@ Melihat status dan metadata sebuah buku.
 Daftar semua buku dan hapus buku. Tambahkan nanti jika memang dibutuhkan.
 
 ## Kriteria penerimaan
-- [ ] Test: ditemukan (200), tidak ditemukan (404), UUID tidak valid (422).
-- [ ] `error_message` hanya berisi pesan aman.
+- [x] Test: ditemukan (200), tidak ditemukan (404), UUID tidak valid (422).
+- [x] `error_message` hanya berisi pesan aman.
