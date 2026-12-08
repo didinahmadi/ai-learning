@@ -4,6 +4,8 @@ This file defines implementation guidance for coding agents working in this repo
 
 **Read `docs/PRD.md` first.** It is the current product and scope source of truth.
 
+**Always check `tasks/README.md` before starting any work.** It is the authoritative, numbered task list (with per-task files under `tasks/phase-*/`) and the current ✅/🔄/⬜ status. Pick up the next ⬜ task in order rather than inferring the next step from the PRD or code alone — this avoids duplicating or skipping tracked tasks. After finishing a task, update its status and, if its file exists, mark it done. If a task's file describes something already implemented, verify and fix the status instead of leaving it stale.
+
 ## Current mission
 
 Build **Phase 1 only**: a minimal backend-only PDF-to-RAG semantic retrieval proof of concept. Do not implement the full AI Learning Platform, frontend, quiz, auth, multi-tenancy, billing, or asynchronous infrastructure yet.
@@ -106,7 +108,7 @@ Do not claim tests pass unless they were executed. Keep any real Supabase integr
 
 For each task:
 
-1. Inspect repository and read `docs/PRD.md`.
+1. Inspect repository, read `docs/PRD.md`, and check `tasks/README.md` for the next unfinished (⬜) task.
 2. State the smallest intended change and any assumptions.
 3. Implement only the current requested slice.
 4. Add/update focused tests and docs when relevant.
