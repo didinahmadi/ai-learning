@@ -144,6 +144,26 @@ def test_embedding_failure_marks_book_failed_with_safe_message(fake_books, setti
     assert "secret model internals" not in caplog.text
 
 
+def test_chunk_storage_failure_marks_book_failed_with_safe_message(fake_books, fake_embed, settings, monkeypatch, caplog):
+    """A database failure while persisting chunks (e.g. connection dropped mid-insert)
+    must leave the book `failed` with a safe message, never `ready` or `processing`."""
+
+    def boom(conn, book_id, chunks_with_embeddings):
+        raise psycopg.OperationalError("connection to server at \"10.0.0.5\" failed: timeout expired")
+
+    monkeypatch.setattr(ingestion, "replace_chunks", boom)
+
+    pdf_bytes = make_pdf(["Fotosintesis adalah proses tumbuhan membuat energi dari cahaya matahari."])
+
+    with caplog.at_level(logging.ERROR):
+        book, _ = ingestion.ingest_pdf(FakeConn(), pdf_bytes, "biologi.pdf", settings)
+
+    assert book["status"] == "failed"
+    assert book["error_message"] == "Indexing failed. Please try again."
+    assert "10.0.0.5" not in book["error_message"]
+    assert "10.0.0.5" not in caplog.text
+
+
 def test_title_is_derived_from_filename_and_sanitized(fake_books, fake_embed, settings):
     pdf_bytes = make_pdf(["Fotosintesis adalah proses tumbuhan membuat energi dari cahaya matahari."])
 

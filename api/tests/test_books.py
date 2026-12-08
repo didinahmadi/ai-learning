@@ -136,6 +136,56 @@ def test_upload_database_unavailable_returns_503(client, monkeypatch):
     assert response.json()["detail"]["code"] == "database_unavailable"
 
 
+def test_upload_database_unavailable_never_runs_ingestion_or_leaves_a_book_record(client, monkeypatch):
+    """The connection fails before any book row can be created, so no book is
+    ever left `ready` or `processing` when the database was unreachable."""
+
+    @contextmanager
+    def raise_unavailable(settings):
+        raise DatabaseUnavailableError("Could not connect to the database")
+        yield  # pragma: no cover - unreachable, keeps this a generator function
+
+    monkeypatch.setattr("app.routes.books.get_connection", raise_unavailable)
+
+    def fail_if_called(conn, data, filename, settings):
+        raise AssertionError("ingest_pdf should not run when the database is unavailable")
+
+    monkeypatch.setattr("app.routes.books.ingest_pdf", fail_if_called)
+
+    response = _upload(client)
+
+    assert response.status_code == 503
+
+
+@pytest.mark.parametrize(
+    ("endpoint_call", "monkeypatch_target"),
+    [
+        (lambda client: _upload(client), "app.routes.books.get_connection"),
+        (lambda client: client.get(f"/books/{DETAIL_BOOK['id']}"), "app.routes.books.get_connection"),
+        (lambda client: _search(client, DETAIL_BOOK["id"]), "app.routes.books.get_connection"),
+    ],
+)
+def test_database_unavailable_error_shape_is_uniform_across_endpoints(client, monkeypatch, endpoint_call, monkeypatch_target):
+    """Every endpoint reports a database outage the same way: 503 with a
+    {"code": "database_unavailable", "message": ...} body, never driver
+    internals (connection string, host, credentials)."""
+
+    @contextmanager
+    def raise_unavailable(settings):
+        raise DatabaseUnavailableError("Could not connect to the database")
+        yield  # pragma: no cover - unreachable, keeps this a generator function
+
+    monkeypatch.setattr(monkeypatch_target, raise_unavailable)
+
+    response = endpoint_call(client)
+
+    assert response.status_code == 503
+    detail = response.json()["detail"]
+    assert detail == {"code": "database_unavailable", "message": "Could not connect to the database"}
+    for secret_marker in ("postgresql://", "password", "sslmode"):
+        assert secret_marker not in response.text
+
+
 def test_upload_oversized_file_rejected_without_buffering_whole_body(client, settings, monkeypatch):
     """A file larger than the limit is rejected mid-stream, before ingest_pdf runs."""
     _patch_connection(monkeypatch)
@@ -372,3 +422,57 @@ def test_get_book_detail_error_message_is_safe(client, monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["error_message"] == "Indexing failed. Please try again."
+
+
+@pytest.mark.parametrize(
+    ("endpoint_call", "expected_status", "expected_code"),
+    [
+        (lambda client, monkeypatch: _expect_book_not_found_on_get(client, monkeypatch), 404, "book_not_found"),
+        (lambda client, monkeypatch: _expect_book_not_found_on_search(client, monkeypatch), 404, "book_not_found"),
+        (lambda client, monkeypatch: _expect_not_ready_on_search(client, monkeypatch), 409, "book_not_ready"),
+        (lambda client, monkeypatch: _expect_already_processing_on_upload(client, monkeypatch), 409, "already_processing"),
+    ],
+)
+def test_domain_error_shape_is_uniform_across_endpoints(client, monkeypatch, endpoint_call, expected_status, expected_code):
+    """Every domain error (not found, not ready, already processing, ...) uses
+    the same {"code": ..., "message": ...} shape, regardless of endpoint."""
+    response = endpoint_call(client, monkeypatch)
+
+    assert response.status_code == expected_status
+    detail = response.json()["detail"]
+    assert set(detail.keys()) == {"code", "message"}
+    assert detail["code"] == expected_code
+    assert isinstance(detail["message"], str) and detail["message"]
+
+
+def _expect_book_not_found_on_get(client, monkeypatch):
+    _patch_connection(monkeypatch)
+    monkeypatch.setattr("app.routes.books.get_book", lambda conn, book_id: None)
+    return client.get(f"/books/{DETAIL_BOOK['id']}")
+
+
+def _expect_book_not_found_on_search(client, monkeypatch):
+    _patch_connection(monkeypatch)
+    monkeypatch.setattr("app.routes.books.get_book", lambda conn, book_id: None)
+    return _search(client, DETAIL_BOOK["id"])
+
+
+def _expect_not_ready_on_search(client, monkeypatch):
+    _patch_connection(monkeypatch)
+    monkeypatch.setattr("app.routes.books.get_book", lambda conn, book_id: dict(DETAIL_BOOK, status="processing"))
+
+    def raise_not_ready(conn, book, query, top_k):
+        raise BookNotReadyError("Book is 'processing', not 'ready'.")
+
+    monkeypatch.setattr("app.routes.books.search_book", raise_not_ready)
+    return _search(client, DETAIL_BOOK["id"])
+
+
+def _expect_already_processing_on_upload(client, monkeypatch):
+    _patch_connection(monkeypatch)
+
+    def raise_processing_error(conn, data, filename, settings):
+        raise BookProcessingError("This file is already being processed.")
+
+    monkeypatch.setattr("app.routes.books.ingest_pdf", raise_processing_error)
+    return _upload(client)
