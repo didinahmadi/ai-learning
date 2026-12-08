@@ -1,5 +1,6 @@
-"""POST /books/upload — synchronous PDF ingestion for Phase 1 (local-only POC)."""
+"""POST /books/upload, GET /books/{book_id} — Phase 1 book endpoints."""
 
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
@@ -8,6 +9,7 @@ from pydantic import BaseModel
 
 from app.config import Settings, get_settings
 from app.db import DatabaseNotConfiguredError, DatabaseUnavailableError, get_connection
+from app.repositories.books import get_book
 from app.services.ingestion import BookProcessingError, ingest_pdf
 from app.services.pdf_extractor import PdfValidationError
 
@@ -31,6 +33,18 @@ class BookResponse(BaseModel):
     page_count: int | None
     chunk_count: int
     error_message: str | None
+
+
+class BookDetailResponse(BaseModel):
+    id: UUID
+    title: str
+    filename: str
+    status: Literal["processing", "ready", "failed"]
+    page_count: int | None
+    chunk_count: int
+    error_message: str | None
+    created_at: datetime
+    updated_at: datetime
 
 
 def _error_detail(code: str, message: str) -> dict:
@@ -88,3 +102,21 @@ async def upload_book(
 
     response.status_code = 200 if is_duplicate else 201
     return BookResponse(**book)
+
+
+@router.get(
+    "/{book_id}",
+    response_model=BookDetailResponse,
+    responses={404: {"description": "Book not found"}, 503: {"description": "Database unavailable"}},
+)
+def get_book_detail(book_id: UUID, settings: Settings = Depends(get_settings)) -> BookDetailResponse:
+    try:
+        with get_connection(settings) as conn:
+            book = get_book(conn, str(book_id))
+    except (DatabaseNotConfiguredError, DatabaseUnavailableError) as exc:
+        raise HTTPException(503, detail=_error_detail("database_unavailable", str(exc))) from exc
+
+    if book is None:
+        raise HTTPException(404, detail=_error_detail("book_not_found", "No book with this id."))
+
+    return BookDetailResponse(**book)

@@ -1,10 +1,11 @@
-"""Route-level tests for POST /books/upload: error mapping and response shape.
+"""Route-level tests for POST /books/upload and GET /books/{book_id}.
 
 ingest_pdf itself is covered by test_ingestion.py; here it's monkeypatched so
 these tests never touch the real database or embedding model.
 """
 
 from contextlib import contextmanager
+from datetime import datetime, timezone
 
 import pytest
 
@@ -196,3 +197,77 @@ def test_upload_real_pdf_end_to_end_with_fake_embedding(client, monkeypatch):
     assert body["status"] == "ready"
     assert body["chunk_count"] > 0
     assert body["page_count"] == 1
+
+
+DETAIL_BOOK = {
+    "id": "cc0f70b5-49fb-4871-915e-9bfbfd674028",
+    "title": "biologi.pdf",
+    "filename": "biologi.pdf",
+    "status": "ready",
+    "page_count": 3,
+    "chunk_count": 7,
+    "error_message": None,
+    "created_at": datetime.now(timezone.utc),
+    "updated_at": datetime.now(timezone.utc),
+}
+
+
+def test_get_book_detail_found_returns_200(client, monkeypatch):
+    _patch_connection(monkeypatch)
+    monkeypatch.setattr("app.routes.books.get_book", lambda conn, book_id: dict(DETAIL_BOOK))
+
+    response = client.get(f"/books/{DETAIL_BOOK['id']}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == DETAIL_BOOK["id"]
+    assert body["filename"] == "biologi.pdf"
+    assert body["chunk_count"] == 7
+
+
+def test_get_book_detail_not_found_returns_404(client, monkeypatch):
+    _patch_connection(monkeypatch)
+    monkeypatch.setattr("app.routes.books.get_book", lambda conn, book_id: None)
+
+    response = client.get(f"/books/{DETAIL_BOOK['id']}")
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "book_not_found"
+
+
+def test_get_book_detail_invalid_uuid_returns_422(client, monkeypatch):
+    _patch_connection(monkeypatch)
+    monkeypatch.setattr(
+        "app.routes.books.get_book",
+        lambda conn, book_id: (_ for _ in ()).throw(AssertionError("should not be called")),
+    )
+
+    response = client.get("/books/not-a-uuid")
+
+    assert response.status_code == 422
+
+
+def test_get_book_detail_database_unavailable_returns_503(client, monkeypatch):
+    @contextmanager
+    def raise_unavailable(settings):
+        raise DatabaseUnavailableError("Could not connect to the database")
+        yield  # pragma: no cover - unreachable, keeps this a generator function
+
+    monkeypatch.setattr("app.routes.books.get_connection", raise_unavailable)
+
+    response = client.get(f"/books/{DETAIL_BOOK['id']}")
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "database_unavailable"
+
+
+def test_get_book_detail_error_message_is_safe(client, monkeypatch):
+    """error_message must reflect exactly what's stored (a safe message), never a stack trace."""
+    _patch_connection(monkeypatch)
+    failed_book = dict(DETAIL_BOOK, status="failed", error_message="Indexing failed. Please try again.")
+    monkeypatch.setattr("app.routes.books.get_book", lambda conn, book_id: failed_book)
+
+    response = client.get(f"/books/{DETAIL_BOOK['id']}")
+
+    assert response.status_code == 200
+    assert response.json()["error_message"] == "Indexing failed. Please try again."
