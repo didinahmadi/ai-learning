@@ -23,7 +23,7 @@ Status: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum
 | 12 | [Retrieval pgvector per buku](phase-1/12-retrieval-pgvector-per-buku.md) | ✅ |
 | 13 | [Endpoint pencarian](phase-1/13-endpoint-pencarian.md) | ✅ |
 | 14 | [Uji error dan kegagalan](phase-1/14-uji-error-dan-kegagalan.md) | ✅ |
-| 15 | [Evaluasi relevansi ≥10 kueri](phase-1/15-evaluasi-relevansi-10-kueri.md) | ⬜ |
+| 15 | [Evaluasi relevansi ≥10 kueri](phase-1/15-evaluasi-relevansi-10-kueri.md) | ✅ |
 | 16 | [Dokumentasi dan checklist Phase 1](phase-1/16-dokumentasi-dan-checklist-phase-1.md) | ⬜ |
 
 ## Phase 2 — RAG → bank soal (rencana, belum dikerjakan)

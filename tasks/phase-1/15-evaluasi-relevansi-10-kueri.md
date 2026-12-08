@@ -1,6 +1,6 @@
 # 1-15 — Evaluasi relevansi manual (≥10 kueri Indonesia)
 
-**Status:** ⬜ Belum dikerjakan
+**Status:** ✅ Selesai — lihat `docs/eval/phase-1-relevansi.md`
 **Bergantung pada:** 1-13
 **Ukuran review:** dokumen (dinilai manusia)
 
@@ -22,6 +22,6 @@ Membuktikan bahwa pencarian benar-benar menemukan bagian yang relevan, sesuai sy
 |---|---|---|---|---|---|
 
 ## Kriteria penerimaan
-- [ ] ≥10 kueri ditinjau oleh manusia.
-- [ ] Ringkasan: berapa kueri yang menemukan halaman benar di top-3/top-5.
-- [ ] Jika hasilnya buruk: catat dugaan penyebab (ukuran chunk, ekstraksi) sebelum menyetel ulang.
+- [x] ≥10 kueri ditinjau oleh manusia. (12 kueri)
+- [x] Ringkasan: berapa kueri yang menemukan halaman benar di top-3/top-5. (10/12 top-1 tepat; 12/12 top-3 relevan atau sesuai ekspektasi untuk kueri "tidak ada di buku")
+- [x] Jika hasilnya buruk: catat dugaan penyebab (ukuran chunk, ekstraksi) sebelum menyetel ulang. (hasil cukup baik; dugaan penyebab noise minor dicatat di dokumen)
