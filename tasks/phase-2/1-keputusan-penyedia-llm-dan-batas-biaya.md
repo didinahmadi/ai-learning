@@ -1,6 +1,6 @@
 # 2-1 — Keputusan penyedia LLM dan batas biaya
 
-**Status:** ⬜ Belum dikerjakan (menunggu Phase 1 lolos kriteria PRD §9)
+**Status:** ✅ Selesai — lihat `docs/decisions/llm-provider.md`
 **Bergantung pada:** Phase 1 selesai
 **Ukuran review:** dokumen keputusan (tanpa kode)
 
@@ -14,7 +14,7 @@ Memilih LLM untuk membuat soal **sebelum** menulis kode, berdasarkan biaya, kual
 - Tulis hasilnya di `docs/decisions/llm-provider.md`.
 
 ## Kriteria penerimaan
-- [ ] Tabel perbandingan dengan tanggal pengecekan harga.
-- [ ] Satu pilihan utama + satu cadangan.
-- [ ] Batas anggaran disetujui pemilik produk.
-- [ ] Catatan: free tier tidak dijamin tersedia selamanya.
+- [x] Tabel perbandingan dengan tanggal pengecekan harga.
+- [x] Satu pilihan utama + satu cadangan. (Gemini Flash-Lite 3.5 utama, DeepSeek V4.1-Flash cadangan)
+- [x] Batas anggaran disetujui pemilik produk. ($5/bulan, hard stop + approval manual)
+- [x] Catatan: free tier tidak dijamin tersedia selamanya.

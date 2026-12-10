@@ -24,13 +24,13 @@ Status: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum
 | 13 | [Endpoint pencarian](phase-1/13-endpoint-pencarian.md) | ✅ |
 | 14 | [Uji error dan kegagalan](phase-1/14-uji-error-dan-kegagalan.md) | ✅ |
 | 15 | [Evaluasi relevansi ≥10 kueri](phase-1/15-evaluasi-relevansi-10-kueri.md) | ✅ |
-| 16 | [Dokumentasi dan checklist Phase 1](phase-1/16-dokumentasi-dan-checklist-phase-1.md) | ⬜ |
+| 16 | [Dokumentasi dan checklist Phase 1](phase-1/16-dokumentasi-dan-checklist-phase-1.md) | ✅ |
 
-## Phase 2 — RAG → bank soal (rencana, belum dikerjakan)
+## Phase 2 — RAG → bank soal
 
 | # | Task | Status |
 |---|---|---|
-| 1 | [Keputusan penyedia LLM dan batas biaya](phase-2/1-keputusan-penyedia-llm-dan-batas-biaya.md) | ⬜ |
+| 1 | [Keputusan penyedia LLM dan batas biaya](phase-2/1-keputusan-penyedia-llm-dan-batas-biaya.md) | ✅ |
 | 2 | [Skema tabel questions](phase-2/2-skema-tabel-questions.md) | ⬜ |
 | 3 | [Model Pydantic soal](phase-2/3-model-pydantic-soal.md) | ⬜ |
 | 4 | [Adapter LLM](phase-2/4-adapter-llm.md) | ⬜ |
