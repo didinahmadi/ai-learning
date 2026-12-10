@@ -1,6 +1,6 @@
 # 2-3 — Model Pydantic untuk soal pilihan ganda
 
-**Status:** ⬜ Belum dikerjakan
+**Status:** ✅ Selesai — lihat `api/app/schemas/question.py`
 **Bergantung pada:** 2-2
 **Ukuran review:** sangat kecil
 
@@ -12,4 +12,5 @@ Satu definisi struktur soal yang dipakai untuk memvalidasi output LLM dan respon
 - Validasi: opsi tidak boleh duplikat (setelah dirapikan), teks tidak boleh kosong.
 
 ## Kriteria penerimaan
-- [ ] Test untuk setiap aturan validasi (opsi ganda, 3/5 opsi, indeks jawaban salah, sumber kosong).
+- [x] Test untuk setiap aturan validasi (opsi ganda, 3/5 opsi, indeks jawaban salah, sumber kosong) —
+      `api/tests/test_question_model.py`.
