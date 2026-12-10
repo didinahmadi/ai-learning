@@ -31,7 +31,7 @@ Status: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum
 | # | Task | Status |
 |---|---|---|
 | 1 | [Keputusan penyedia LLM dan batas biaya](phase-2/1-keputusan-penyedia-llm-dan-batas-biaya.md) | ✅ |
-| 2 | [Skema tabel questions](phase-2/2-skema-tabel-questions.md) | ⬜ |
+| 2 | [Skema tabel questions](phase-2/2-skema-tabel-questions.md) | ✅ |
 | 3 | [Model Pydantic soal](phase-2/3-model-pydantic-soal.md) | ⬜ |
 | 4 | [Adapter LLM](phase-2/4-adapter-llm.md) | ⬜ |
 | 5 | [Pemilihan konteks sumber](phase-2/5-pemilihan-konteks-sumber.md) | ⬜ |
