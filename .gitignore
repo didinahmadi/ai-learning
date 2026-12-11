@@ -16,4 +16,7 @@ models/
 .cache/
 huggingface/
 
+# Local LLM usage/cost ledger (api/app/services/llm/usage.py)
+.llm_usage.json
+
 .DS_Store

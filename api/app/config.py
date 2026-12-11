@@ -25,6 +25,14 @@ class Settings(BaseSettings):
     # Phase 1 has no auth: only loopback clients are allowed unless overridden.
     allow_remote_access: bool = False
 
+    # Phase 2 question generation (see docs/decisions/llm-provider.md).
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-flash-lite-latest"
+    llm_timeout_seconds: float = Field(default=30.0, gt=0)
+    llm_max_output_tokens: int = Field(default=2048, ge=1)
+    llm_monthly_budget_usd: float = Field(default=5.0, gt=0)
+    llm_usage_file: Path = Field(default=API_DIR / ".llm_usage.json")
+
 
 @lru_cache
 def get_settings() -> Settings:
